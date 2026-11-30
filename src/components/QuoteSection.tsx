@@ -16,6 +16,7 @@ import {
   MapPin,
   Check,
   ShieldCheck,
+  Copy,
 } from "lucide-react";
 import { business } from "../config/business";
 import { FallbackImage } from "./FallbackImage";
@@ -88,6 +89,24 @@ export function QuoteSection({
     message: string;
     locationSummary: string;
   } | null>(null);
+  const [copiedDetails, setCopiedDetails] = useState(false);
+
+  const handleCopyDetails = () => {
+    const details = [
+      `A1 Tiling Quote Enquiry (${submittedRef?.referenceId || ""})`,
+      `Client: ${fullName.trim()}`,
+      `Phone: ${phone.trim()}`,
+      `Email: ${email.trim()}`,
+      `Location: ${submittedRef?.locationSummary || ""}`,
+      `Service: ${service}`,
+      `Type: ${projectType}`,
+      `Scope: ${description.trim()}`,
+    ].join("\n");
+    navigator.clipboard.writeText(details).then(() => {
+      setCopiedDetails(true);
+      setTimeout(() => setCopiedDetails(false), 3000);
+    });
+  };
 
   // Filter suburbs by current selected region for datalist suggestions
   const suggestedSuburbs = useMemo(() => {
@@ -174,24 +193,33 @@ export function QuoteSection({
     reader.readAsDataURL(file);
   };
 
-  const buildMailtoHref = () => {
+  const buildMailtoHref = (customRefId?: string) => {
+    const ref =
+      customRefId ||
+      submittedRef?.referenceId ||
+      `A1-${Math.floor(100000 + Math.random() * 900000)}`;
     const locationString = `${suburb ? suburb.trim() : region}, QLD ${postcode.trim()}`;
     const subject = encodeURIComponent(
-      `Formal Quote Request — ${service} (${locationString})`,
+      `Formal Quote Request: ${fullName.trim() || "Client"} — ${service} (${locationString}) [Ref: ${ref}]`,
     );
     const body = encodeURIComponent(
       [
-        `Name: ${fullName || "-"}`,
-        `Phone: ${phone || "-"}`,
-        `Email: ${email || "-"}`,
-        `Region: ${region}`,
-        `Suburb: ${suburb || "-"}`,
-        `Postcode: ${postcode || "-"}`,
+        `A1 TILING PTY LTD — FORMAL QUOTE REQUEST`,
+        `====================================================`,
+        `Reference ID: ${ref}`,
+        `Client Full Name: ${fullName.trim() || "-"}`,
+        `Phone Number: ${phone.trim() || "-"}`,
+        `Email Address: ${email.trim() || "-"}`,
+        `Project Location: ${locationString}`,
         `Service Required: ${service}`,
         `Project Type: ${projectType}`,
-        "",
-        "Project Scope & Description:",
-        description || "-",
+        ``,
+        `PROJECT SCOPE & SPECIFICATIONS:`,
+        `----------------------------------------------------`,
+        description.trim() || "-",
+        ``,
+        `====================================================`,
+        `Submitted directly via live website quote system.`,
       ].join("\n"),
     );
     return `mailto:${business.email}?subject=${subject}&body=${body}`;
@@ -313,6 +341,22 @@ export function QuoteSection({
       console.warn("Automated email notification failed:", err);
     });
 
+    // 5. Method 3: Automatically open the visitor's mail client (Gmail/Apple Mail/Outlook) with all pre-filled quote details to a1tiling123@gmail.com
+    const mailtoUrl = buildMailtoHref(referenceId);
+    try {
+      const mailtoLink = document.createElement("a");
+      mailtoLink.href = mailtoUrl;
+      mailtoLink.target = "_blank";
+      mailtoLink.rel = "noopener noreferrer";
+      document.body.appendChild(mailtoLink);
+      mailtoLink.click();
+      document.body.removeChild(mailtoLink);
+    } catch {
+      try {
+        window.location.href = mailtoUrl;
+      } catch {}
+    }
+
     setSubmittedRef({
       referenceId,
       message:
@@ -415,31 +459,49 @@ export function QuoteSection({
             {submittedRef ? (
               <div className="py-6 space-y-6">
                 <div className="flex items-start gap-3.5">
-                  <CheckCircle2 className="w-7 h-7 text-[#4B8CFF] shrink-0 mt-0.5" />
+                  <div className="w-10 h-10 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <CheckCircle2 className="w-5 h-5" />
+                  </div>
                   <div>
-                    <p className="font-mono text-xs tracking-wider text-[#4B8CFF] uppercase mb-1">
-                      Reference {submittedRef.referenceId}
+                    <p className="font-mono text-xs tracking-wider text-emerald-400 uppercase mb-1">
+                      Reference {submittedRef.referenceId} • Registered
                     </p>
-                    <h3 className="font-display text-2xl font-semibold text-white mb-2">
-                      Quote Enquiry Logged
+                    <h3 className="font-display text-2xl font-bold text-white mb-2">
+                      Quote Request Received!
                     </h3>
                     <p className="text-xs font-mono text-[#8E8E8E] mb-3">
-                      Location: {submittedRef.locationSummary}
+                      Project: {service} ({submittedRef.locationSummary})
                     </p>
                     <p className="text-sm text-[#CCCCCC] leading-relaxed">
-                      {submittedRef.message}
+                      Your quote has been logged into our Queensland team's system. An email draft addressed to <strong className="text-white font-mono">{business.email}</strong> has also been generated with your project scope so our director receives all details immediately.
                     </p>
                   </div>
                 </div>
 
-                <div className="border-t border-white/15 pt-5 flex flex-wrap gap-3">
-                  <a
-                    href={buildMailtoHref()}
-                    className="inline-flex items-center gap-2 px-5 py-3 bg-[#4B8CFF] text-white text-xs font-semibold tracking-wider uppercase hover:bg-white hover:text-[#050505] transition-colors"
-                  >
-                    <Mail className="w-4 h-4" />
-                    <span>Also Send Copy via Email App</span>
-                  </a>
+                <div className="p-4 bg-white/5 border border-white/15 space-y-3">
+                  <p className="text-xs text-white/90 font-medium">
+                    Email didn't open automatically? Tap below to send or copy details:
+                  </p>
+                  <div className="flex flex-wrap gap-2.5">
+                    <a
+                      href={buildMailtoHref(submittedRef.referenceId)}
+                      className="inline-flex items-center gap-2 px-5 py-3.5 bg-[#4B8CFF] text-white text-xs font-bold tracking-wider uppercase hover:bg-white hover:text-[#050505] transition-all shadow-lg shadow-[#4B8CFF]/20 cursor-pointer"
+                    >
+                      <Mail className="w-4 h-4" />
+                      <span>Send to {business.email}</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={handleCopyDetails}
+                      className="inline-flex items-center gap-2 px-4 py-3.5 border border-white/25 text-white text-xs font-semibold tracking-wider uppercase hover:border-white transition-colors cursor-pointer"
+                    >
+                      <Copy className="w-4 h-4" />
+                      <span>{copiedDetails ? "Copied to Clipboard!" : "Copy Quote Details"}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="border-t border-white/15 pt-5 flex items-center justify-between">
                   <button
                     type="button"
                     onClick={() => {
@@ -453,11 +515,18 @@ export function QuoteSection({
                       setPhotoName("");
                       setPhotoDataUrl("");
                       setFieldErrors({});
+                      setCopiedDetails(false);
                     }}
-                    className="px-5 py-3 border border-white/20 text-xs font-medium tracking-wider uppercase text-white hover:border-white transition-colors cursor-pointer"
+                    className="px-5 py-2.5 border border-white/20 text-xs font-medium tracking-wider uppercase text-white hover:border-white transition-colors cursor-pointer"
                   >
                     Submit Another Enquiry
                   </button>
+                  <a
+                    href={`tel:${business.phoneInternational}`}
+                    className="text-xs font-mono text-[#4B8CFF] hover:underline"
+                  >
+                    Call {business.phoneDisplay}
+                  </a>
                 </div>
               </div>
             ) : (
