@@ -44,7 +44,12 @@ import {
   clearSupabaseConfig,
   testSupabaseConnection,
 } from "../lib/supabase";
-import { getWeb3FormsKey, saveWeb3FormsKey } from "../lib/email";
+import {
+  getWeb3FormsKey,
+  saveWeb3FormsKey,
+  getEmailJSConfig,
+  saveEmailJSConfig,
+} from "../lib/email";
 
 export type EnquiryStatus =
   | "new"
@@ -343,12 +348,65 @@ export function AdminPanel({
 
   // Email Notifications modal & state
   const [showEmailModal, setShowEmailModal] = useState(false);
+  const [emailProviderTab, setEmailProviderTab] = useState<"emailjs" | "web3forms">("emailjs");
+  const [emailjsServiceId, setEmailjsServiceId] = useState(() => getEmailJSConfig().serviceId);
+  const [emailjsTemplateId, setEmailjsTemplateId] = useState(() => getEmailJSConfig().templateId);
+  const [emailjsPublicKey, setEmailjsPublicKey] = useState(() => getEmailJSConfig().publicKey);
   const [web3KeyInput, setWeb3KeyInput] = useState(() => getWeb3FormsKey());
   const [emailTestStatus, setEmailTestStatus] = useState<{
     testing: boolean;
     success?: boolean;
     message?: string;
   }>({ testing: false });
+
+  const handleSaveAndTestEmailJS = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const sId = emailjsServiceId.trim();
+    const tId = emailjsTemplateId.trim();
+    const pKey = emailjsPublicKey.trim();
+    if (!sId || !tId || !pKey) {
+      setEmailTestStatus({
+        testing: false,
+        success: false,
+        message: "Please enter Service ID, Template ID, and Public Key.",
+      });
+      return;
+    }
+    setEmailTestStatus({ testing: true, message: `Sending test email to ${business.email}...` });
+    try {
+      const emailjsMod = await import("@emailjs/browser");
+      await emailjsMod.default.send(
+        sId,
+        tId,
+        {
+          to_email: business.email,
+          to_name: "A1 Tiling Pty Ltd",
+          client_name: "Test Enquiry Verification",
+          phone: "0435 076 111",
+          email: "verification@a1tiling.com.au",
+          location: "Brisbane, Queensland",
+          service: "Wall & Floor Tiling",
+          project_type: "Residential",
+          description: "This is an automated test verifying your EmailJS notifications!",
+          reference_id: "A1-TEST-VERIFY",
+          submitted_at: new Date().toISOString(),
+        },
+        pKey,
+      );
+      saveEmailJSConfig({ serviceId: sId, templateId: tId, publicKey: pKey });
+      setEmailTestStatus({
+        testing: false,
+        success: true,
+        message: `Success! Test email sent to ${business.email}. EmailJS is fully connected!`,
+      });
+    } catch (err: any) {
+      setEmailTestStatus({
+        testing: false,
+        success: false,
+        message: `EmailJS error: ${err?.text || err?.message || String(err)}`,
+      });
+    }
+  };
 
   const handleSaveAndTestEmail = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1790,81 +1848,214 @@ export function AdminPanel({
               </button>
             </div>
 
-            <form onSubmit={handleSaveAndTestEmail} className="space-y-4">
-              <div className="p-3.5 bg-white/5 border border-white/10 text-xs text-[#CCCCCC] space-y-1.5">
-                <p className="font-semibold text-white flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                  Destination Email: <span className="font-mono text-[#4B8CFF]">{business.email}</span>
-                </p>
-                <p className="text-[11px] text-[#A0A0A0] leading-relaxed">
-                  Every time a client submits a quote on your live Vercel site, all details (Name, Phone, Suburb, Scope) are dispatched immediately.
-                </p>
-              </div>
+            {/* Tabs: EmailJS vs Web3Forms */}
+            <div className="flex border-b border-white/15 mb-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setEmailProviderTab("emailjs");
+                  setEmailTestStatus({ testing: false });
+                }}
+                className={`py-2 px-4 text-xs font-mono uppercase tracking-wider font-semibold border-b-2 transition-colors cursor-pointer ${
+                  emailProviderTab === "emailjs"
+                    ? "border-[#4B8CFF] text-[#4B8CFF] bg-[#4B8CFF]/10"
+                    : "border-transparent text-[#8E8E8E] hover:text-white"
+                }`}
+              >
+                EmailJS (No Client Access Needed)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEmailProviderTab("web3forms");
+                  setEmailTestStatus({ testing: false });
+                }}
+                className={`py-2 px-4 text-xs font-mono uppercase tracking-wider font-semibold border-b-2 transition-colors cursor-pointer ${
+                  emailProviderTab === "web3forms"
+                    ? "border-[#4B8CFF] text-[#4B8CFF] bg-[#4B8CFF]/10"
+                    : "border-transparent text-[#8E8E8E] hover:text-white"
+                }`}
+              >
+                Web3Forms
+              </button>
+            </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-medium uppercase tracking-wider text-[#B8B8B8] font-mono">
-                    Web3Forms Access Key *
+            <div className="p-3.5 bg-white/5 border border-white/10 text-xs text-[#CCCCCC] space-y-1.5 mb-4">
+              <p className="font-semibold text-white flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                Destination Email: <span className="font-mono text-[#4B8CFF]">{business.email}</span>
+              </p>
+              <p className="text-[11px] text-[#A0A0A0] leading-relaxed">
+                {emailProviderTab === "emailjs"
+                  ? "Connect via your own free EmailJS account. In your EmailJS template, set 'To Email' as a1tiling123@gmail.com. Your client never has to verify anything!"
+                  : "Every time a client submits a quote on your live Vercel site, all details are dispatched immediately."}
+              </p>
+            </div>
+
+            {emailProviderTab === "emailjs" ? (
+              <form onSubmit={handleSaveAndTestEmailJS} className="space-y-4">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-medium uppercase tracking-wider text-[#B8B8B8] font-mono">
+                      Service ID *
+                    </label>
+                    <a
+                      href="https://dashboard.emailjs.com/admin"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[10px] font-mono text-[#4B8CFF] hover:underline"
+                    >
+                      EmailJS Dashboard &rarr;
+                    </a>
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={emailjsServiceId}
+                    onChange={(e) => setEmailjsServiceId(e.target.value)}
+                    placeholder="e.g. service_xxxxxxx"
+                    className="w-full px-4 py-2.5 bg-[#07080a] border border-white/20 text-white text-xs font-mono placeholder:text-white/30 focus:outline-none focus:border-[#4B8CFF]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium uppercase tracking-wider text-[#B8B8B8] mb-1 font-mono">
+                    Template ID *
                   </label>
-                  <a
-                    href="https://web3forms.com"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[10px] font-mono text-[#4B8CFF] hover:underline"
+                  <input
+                    type="text"
+                    required
+                    value={emailjsTemplateId}
+                    onChange={(e) => setEmailjsTemplateId(e.target.value)}
+                    placeholder="e.g. template_xxxxxxx"
+                    className="w-full px-4 py-2.5 bg-[#07080a] border border-white/20 text-white text-xs font-mono placeholder:text-white/30 focus:outline-none focus:border-[#4B8CFF]"
+                  />
+                  <p className="text-[10px] text-[#7E7E7E] mt-1 font-mono">
+                    In your template settings, set To Email to: {business.email}
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium uppercase tracking-wider text-[#B8B8B8] mb-1 font-mono">
+                    Public Key (User ID) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={emailjsPublicKey}
+                    onChange={(e) => setEmailjsPublicKey(e.target.value)}
+                    placeholder="e.g. user_xxxxxxx or public key"
+                    className="w-full px-4 py-2.5 bg-[#07080a] border border-white/20 text-white text-xs font-mono placeholder:text-white/30 focus:outline-none focus:border-[#4B8CFF]"
+                  />
+                  <p className="text-[10px] text-[#7E7E7E] mt-1 font-mono">
+                    Found in EmailJS Dashboard &gt; Account &gt; API Keys &gt; Public Key
+                  </p>
+                </div>
+
+                {emailTestStatus.message && (
+                  <div
+                    className={`p-3 text-xs flex items-start gap-2 border ${
+                      emailTestStatus.success
+                        ? "bg-emerald-950/60 border-emerald-500/50 text-emerald-200"
+                        : "bg-red-950/60 border-red-500/50 text-red-200"
+                    }`}
                   >
-                    Get Free Key (10 sec) &rarr;
-                  </a>
-                </div>
-                <input
-                  type="text"
-                  required
-                  value={web3KeyInput}
-                  onChange={(e) => setWeb3KeyInput(e.target.value)}
-                  placeholder="e.g. 12345678-abcd-ef01-2345-6789abcdef01"
-                  className="w-full px-4 py-3 bg-[#07080a] border border-white/20 text-white text-xs font-mono placeholder:text-white/30 focus:outline-none focus:border-[#4B8CFF]"
-                />
-                <p className="text-[10px] text-[#7E7E7E] mt-1 font-mono">
-                  100% free with no credit card. Enter your email at web3forms.com to receive your access key.
-                </p>
-              </div>
+                    {emailTestStatus.success ? (
+                      <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                    )}
+                    <span>{emailTestStatus.message}</span>
+                  </div>
+                )}
 
-              {emailTestStatus.message && (
-                <div
-                  className={`p-3 text-xs flex items-start gap-2 border ${
-                    emailTestStatus.success
-                      ? "bg-emerald-950/60 border-emerald-500/50 text-emerald-200"
-                      : "bg-red-950/60 border-red-500/50 text-red-200"
-                  }`}
-                >
-                  {emailTestStatus.success ? (
-                    <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  ) : (
-                    <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                  )}
-                  <span>{emailTestStatus.message}</span>
+                <div className="pt-2">
+                  <button
+                    type="submit"
+                    disabled={emailTestStatus.testing}
+                    className="w-full py-3 px-5 bg-[#4B8CFF] text-white text-xs font-bold uppercase tracking-wider hover:bg-white hover:text-black transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    {emailTestStatus.testing ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>Sending Test Email...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>Save &amp; Test EmailJS</span>
+                      </>
+                    )}
+                  </button>
                 </div>
-              )}
+              </form>
+            ) : (
+              <form onSubmit={handleSaveAndTestEmail} className="space-y-4">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-medium uppercase tracking-wider text-[#B8B8B8] font-mono">
+                      Web3Forms Access Key *
+                    </label>
+                    <a
+                      href="https://web3forms.com"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[10px] font-mono text-[#4B8CFF] hover:underline"
+                    >
+                      Get Free Key (10 sec) &rarr;
+                    </a>
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={web3KeyInput}
+                    onChange={(e) => setWeb3KeyInput(e.target.value)}
+                    placeholder="e.g. 12345678-abcd-ef01-2345-6789abcdef01"
+                    className="w-full px-4 py-3 bg-[#07080a] border border-white/20 text-white text-xs font-mono placeholder:text-white/30 focus:outline-none focus:border-[#4B8CFF]"
+                  />
+                  <p className="text-[10px] text-[#7E7E7E] mt-1 font-mono">
+                    Enter your email at web3forms.com to receive your access key.
+                  </p>
+                </div>
 
-              <div className="pt-2 flex flex-col sm:flex-row items-center gap-3">
-                <button
-                  type="submit"
-                  disabled={emailTestStatus.testing}
-                  className="w-full sm:flex-1 py-3 px-5 bg-[#4B8CFF] text-white text-xs font-bold uppercase tracking-wider hover:bg-white hover:text-black transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {emailTestStatus.testing ? (
-                    <>
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>Sending Test Email...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Mail className="w-3.5 h-3.5" />
-                      <span>Test &amp; Save Email Key</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
+                {emailTestStatus.message && (
+                  <div
+                    className={`p-3 text-xs flex items-start gap-2 border ${
+                      emailTestStatus.success
+                        ? "bg-emerald-950/60 border-emerald-500/50 text-emerald-200"
+                        : "bg-red-950/60 border-red-500/50 text-red-200"
+                    }`}
+                  >
+                    {emailTestStatus.success ? (
+                      <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                    )}
+                    <span>{emailTestStatus.message}</span>
+                  </div>
+                )}
+
+                <div className="pt-2">
+                  <button
+                    type="submit"
+                    disabled={emailTestStatus.testing}
+                    className="w-full py-3 px-5 bg-[#4B8CFF] text-white text-xs font-bold uppercase tracking-wider hover:bg-white hover:text-black transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    {emailTestStatus.testing ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>Sending Test Email...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>Test &amp; Save Web3Forms Key</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

@@ -1,3 +1,4 @@
+import emailjs from "@emailjs/browser";
 import { business } from "../config/business";
 
 export interface QuoteEmailPayload {
@@ -10,6 +11,58 @@ export interface QuoteEmailPayload {
   projectType: string;
   description: string;
   submittedAt: string;
+}
+
+export interface EmailJSConfig {
+  serviceId: string;
+  templateId: string;
+  publicKey: string;
+}
+
+export function getEmailJSConfig(): EmailJSConfig {
+  const serviceId =
+    (typeof import.meta !== "undefined" &&
+      import.meta.env?.VITE_EMAILJS_SERVICE_ID) ||
+    (typeof process !== "undefined" &&
+      process.env?.VITE_EMAILJS_SERVICE_ID) ||
+    "";
+  const templateId =
+    (typeof import.meta !== "undefined" &&
+      import.meta.env?.VITE_EMAILJS_TEMPLATE_ID) ||
+    (typeof process !== "undefined" &&
+      process.env?.VITE_EMAILJS_TEMPLATE_ID) ||
+    "";
+  const publicKey =
+    (typeof import.meta !== "undefined" &&
+      import.meta.env?.VITE_EMAILJS_PUBLIC_KEY) ||
+    (typeof process !== "undefined" &&
+      process.env?.VITE_EMAILJS_PUBLIC_KEY) ||
+    "";
+
+  if (serviceId && templateId && publicKey) {
+    return { serviceId, templateId, publicKey };
+  }
+
+  try {
+    return {
+      serviceId:
+        serviceId || localStorage.getItem("a1_emailjs_service_id") || "",
+      templateId:
+        templateId || localStorage.getItem("a1_emailjs_template_id") || "",
+      publicKey:
+        publicKey || localStorage.getItem("a1_emailjs_public_key") || "",
+    };
+  } catch {
+    return { serviceId, templateId, publicKey };
+  }
+}
+
+export function saveEmailJSConfig(cfg: EmailJSConfig): void {
+  try {
+    localStorage.setItem("a1_emailjs_service_id", cfg.serviceId.trim());
+    localStorage.setItem("a1_emailjs_template_id", cfg.templateId.trim());
+    localStorage.setItem("a1_emailjs_public_key", cfg.publicKey.trim());
+  } catch {}
 }
 
 export function getWeb3FormsKey(): string {
@@ -34,15 +87,43 @@ export function saveWeb3FormsKey(key: string): void {
 
 /**
  * Dispatches an automated email notification to the business owner (a1tiling123@gmail.com).
- * Supports Web3Forms (zero backend needed on Vercel), Vercel Serverless API (/api/send-quote),
- * and fallback mailto generator.
+ * 1. Checks EmailJS (preferred, reliable, free 200/mo)
+ * 2. Checks Web3Forms
+ * 3. Checks Vercel Serverless Function (/api/send-quote)
  */
 export async function sendQuoteEmailNotification(
   payload: QuoteEmailPayload,
 ): Promise<{ success: boolean; provider: string; message?: string }> {
-  const web3Key = getWeb3FormsKey();
+  // 1. Try EmailJS
+  const emailjsCfg = getEmailJSConfig();
+  if (emailjsCfg.serviceId && emailjsCfg.templateId && emailjsCfg.publicKey) {
+    try {
+      await emailjs.send(
+        emailjsCfg.serviceId,
+        emailjsCfg.templateId,
+        {
+          to_email: business.email,
+          to_name: business.name,
+          client_name: payload.fullName,
+          phone: payload.phone,
+          email: payload.email,
+          location: payload.location,
+          service: payload.service,
+          project_type: payload.projectType,
+          description: payload.description,
+          reference_id: payload.referenceId,
+          submitted_at: payload.submittedAt,
+        },
+        emailjsCfg.publicKey,
+      );
+      return { success: true, provider: "EmailJS" };
+    } catch (err) {
+      console.warn("EmailJS delivery failed, falling back:", err);
+    }
+  }
 
-  // 1. If Web3Forms Access Key is configured, send directly from client to Gmail
+  // 2. Try Web3Forms
+  const web3Key = getWeb3FormsKey();
   if (web3Key) {
     try {
       const res = await fetch("https://api.web3forms.com/submit", {
@@ -79,7 +160,7 @@ export async function sendQuoteEmailNotification(
     }
   }
 
-  // 2. Try Vercel Serverless Function (/api/send-quote)
+  // 3. Try Vercel Serverless Function (/api/send-quote)
   try {
     const res = await fetch("/api/send-quote", {
       method: "POST",
