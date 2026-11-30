@@ -20,6 +20,7 @@ import {
 import { business } from "../config/business";
 import { FallbackImage } from "./FallbackImage";
 import { insertEnquiryToSupabase, isSupabaseConfigured } from "../lib/supabase";
+import { sendQuoteEmailNotification } from "../lib/email";
 import {
   formatAustralianPhone,
   validateAustralianPhone,
@@ -306,6 +307,11 @@ export function QuoteSection({
       list.unshift(newEnquiry);
       localStorage.setItem("a1_stored_enquiries", JSON.stringify(list));
     } catch {}
+
+    // 4. Automated Email Notification to a1tiling123@gmail.com
+    sendQuoteEmailNotification(newEnquiry).catch((err) => {
+      console.warn("Automated email notification failed:", err);
+    });
 
     setSubmittedRef({
       referenceId,

@@ -1,3 +1,5 @@
+
+
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
 let cachedClient: SupabaseClient | null = null;
@@ -31,7 +33,7 @@ export function getSupabaseConfig(): { url: string; anonKey: string } {
         url = storedUrl;
         anonKey = storedKey;
       }
-    } catch {}
+    } catch { }
   }
 
   // Fallback to linked production credentials
@@ -45,11 +47,11 @@ export function isSupabaseConfigured(): boolean {
   const { url, anonKey } = getSupabaseConfig();
   return Boolean(
     url &&
-      anonKey &&
-      url.startsWith("https://") &&
-      anonKey.length > 20 &&
-      !url.includes("your-project") &&
-      !anonKey.includes("your-anon"),
+    anonKey &&
+    url.startsWith("https://") &&
+    anonKey.length > 20 &&
+    !url.includes("your-project") &&
+    !anonKey.includes("your-anon"),
   );
 }
 
