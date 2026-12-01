@@ -7,7 +7,7 @@ import crypto from "crypto";
 import { createServer as createViteServer } from "vite";
 
 const PORT = Number(process.env.PORT) || 3000;
-let ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "a12026";
+let ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "tilingA1";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const ENQUIRIES_FILE =
@@ -124,13 +124,9 @@ function isValidAdmin(req: express.Request): boolean {
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith("Bearer ")) {
     const token = authHeader.slice(7).trim();
-    if (activeSessions.has(token) || token === ADMIN_PASSWORD) {
+    if (activeSessions.has(token)) {
       return true;
     }
-  }
-  const customHeader = req.headers["x-admin-key"] || req.headers["x-admin-password"];
-  if (customHeader === ADMIN_PASSWORD) {
-    return true;
   }
   return false;
 }
@@ -626,7 +622,7 @@ async function startServer() {
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`A1 Tiling Pty Ltd server running on http://localhost:${PORT}`);
-    console.log(`Admin panel available on http://localhost:${PORT}/admin (password: ${ADMIN_PASSWORD})`);
+    console.log(`Admin panel available on http://localhost:${PORT}/admin`);
   });
 }
 
