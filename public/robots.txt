@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+
+Sitemap: https://www.a1tilingptyltd.com.au/sitemap.xml
